@@ -70,12 +70,4 @@ public class GraphController {
         return Map.of("dropped", traversalService.cleanupPerfVertices());
     }
 
-    @GetMapping("/consistency")
-    public Map<String, String> consistencyInfo() {
-        return Map.of(
-                "storage_backend", "ScyllaDB, 3-node cluster, NetworkTopologyStrategy RF=3",
-                "read_consistency", "QUORUM",
-                "write_consistency", "QUORUM"
-        );
-    }
 }
