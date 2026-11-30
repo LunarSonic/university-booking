@@ -72,23 +72,6 @@ services:
       retries: 20
       start_period: 90s
 
-  janusgraph-init:
-    image: scylladb/scylla:6.2
-    depends_on:
-      scylla1:
-        condition: service_healthy
-    entrypoint: ["bash", "-c"]
-    command:
-      - |
-        echo 'Clearing stale JanusGraph locks...';
-        cqlsh scylla1 9042 -e "
-          DELETE FROM university_graph.system_properties
-          WHERE key=0x636f6e66696775726174696f6e
-          AND column1 >= 0x73797374656d2d726567697374726174696f6e2e
-          AND column1  < 0x73797374656d2d726567697374726174696f6e2f;
-        " 2>/dev/null; echo 'Done.'; exit 0
-    restart: "no"
-
   janusgraph:
     image: janusgraph/janusgraph:1.2.0
     container_name: janusgraph
@@ -105,12 +88,11 @@ services:
       janusgraph.storage.cql.read-consistency-level: QUORUM
       janusgraph.storage.cql.write-consistency-level: QUORUM
       janusgraph.graph.unique-instance-id-suffix: "1"
+      janusgraph.storage.lock.clean-expired: "true"
       JAVA_OPTIONS: "-Xms256m -Xmx512m"
     mem_limit: 700m
     restart: on-failure
     depends_on:
-      janusgraph-init:
-        condition: service_completed_successfully
       scylla1:
         condition: service_healthy
       scylla2:
