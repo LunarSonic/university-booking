@@ -8,12 +8,10 @@ import org.springframework.stereotype.Service;
 import ru.universitybooking.dto.BetweennessDto;
 import ru.universitybooking.dto.CyclePathDto;
 import ru.universitybooking.dto.ImportResult;
-import ru.universitybooking.dto.PageRankDto;
 import ru.universitybooking.dto.ProfileResult;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -58,54 +56,37 @@ public class GraphTraversalService {
 
     public List<BetweennessDto> betweennessCentrality() throws ExecutionException, InterruptedException {
         String script = """
-                def vertices = g.V().hasLabel('service').project('id','name').by('sourceId').by('name').toList()
-                if (vertices.isEmpty()) { return [] }
-                def nameMap = [:]
-                def adj = [:]
-                vertices.each { m ->
-                    def id = ((Number) m.id).longValue()
-                    nameMap[id] = m.name
-                    adj[id] = []
+                import org.apache.tinkerpop.gremlin.tinkergraph.structure.TinkerGraph
+                import org.apache.tinkerpop.gremlin.structure.T
+                def tg = TinkerGraph.open()
+                def idMap    = [:]
+                def nameMap  = [:]
+                def vidToSid = [:] 
+                g.V().hasLabel('service').project('sid','sname').by('sourceId').by('name').toList().each { m ->
+                    def v = tg.addVertex(T.label, 'service', 'sourceId', m.sid, 'name', m.sname)
+                    idMap[m.sid]     = v
+                    nameMap[m.sid]   = m.sname
+                    vidToSid[v.id()] = m.sid
                 }
-                g.E().hasLabel('requires').project('f','t').by(outV().values('sourceId')).by(inV().values('sourceId')).toList().each { m ->
-                    def f = ((Number) m.f).longValue()
-                    def t = ((Number) m.t).longValue()
-                    if (adj[f] != null) adj[f] << t
-                }
-                def nodes = new ArrayList(nameMap.keySet())
+                if (idMap.isEmpty()) { tg.close(); return [] }
+                g.E().hasLabel('requires')
+                    .project('f','t').by(outV().values('sourceId')).by(inV().values('sourceId'))
+                    .toList().each { m ->
+                        def fv = idMap[m.f]; def tv = idMap[m.t]
+                        if (fv && tv) fv.addEdge('requires', tv)
+                    }
                 def bc = [:]
-                nodes.each { n -> bc[n] = 0.0 }
-                nodes.each { s ->
-                    def stack = new ArrayDeque()
-                    def pred = [:]
-                    nodes.each { n -> pred[n] = [] }
-                    def sigma = [:]
-                    nodes.each { n -> sigma[n] = 0L }
-                    sigma[s] = 1L
-                    def dist = [:]
-                    nodes.each { n -> dist[n] = -1 }
-                    dist[s] = 0
-                    def queue = new LinkedList()
-                    queue.add(s)
-                    while (!queue.isEmpty()) {
-                        def v = queue.poll()
-                        stack.push(v)
-                        (adj[v] ?: []).each { w ->
-                            if (dist[w] < 0) { queue.add(w); dist[w] = dist[v] + 1 }
-                            if (dist[w] == dist[v] + 1) { sigma[w] += sigma[v]; pred[w] << v }
-                        }
-                    }
-                    def delta = [:]
-                    nodes.each { n -> delta[n] = 0.0 }
-                    while (!stack.isEmpty()) {
-                        def w = stack.pop()
-                        pred[w].each { v ->
-                            delta[v] += (sigma[v] / (double) sigma[w]) * (1.0 + delta[w])
-                        }
-                        if (w != s) bc[w] += delta[w]
+                idMap.keySet().each { id -> bc[id] = 0.0 }
+                tg.traversal().withComputer().V().shortestPath().toList().each { path ->
+                    def objs = path.objects()
+                    for (int i = 1; i < objs.size() - 1; i++) {
+                        def sid = vidToSid[objs[i].id()]
+                        if (sid != null && bc[sid] != null) bc[sid] += 1.0
                     }
                 }
-                nodes.collect { id -> [id: id, name: nameMap[id], centrality: bc[id]] }.sort { -it.centrality }
+                tg.close()
+                idMap.keySet().collect { id -> [id: id, name: nameMap[id], centrality: bc[id]] }
+                    .sort { -it.centrality }
                 """;
 
         List<Result> results = gremlinClient.submit(script).all().get();
@@ -146,44 +127,6 @@ public class GraphTraversalService {
         gremlinClient.submit(script, Map.of("fid", fromServiceId, "tid", toServiceId)).all().get();
     }
 
-    public List<PageRankDto> computePageRank(int iterations) throws ExecutionException, InterruptedException {
-        String script = """
-                import org.apache.tinkerpop.gremlin.tinkergraph.structure.TinkerGraph
-                import org.apache.tinkerpop.gremlin.process.computer.ranking.pagerank.PageRankVertexProgram
-                import org.apache.tinkerpop.gremlin.structure.T
-                def tg = TinkerGraph.open()
-                def idMap = [:]
-                g.V().hasLabel('service').project('sid','sname').by('sourceId').by('name').toList().each { m ->
-                    def v = tg.addVertex(T.label, 'service', 'sourceId', m.sid, 'name', m.sname)
-                    idMap[m.sid] = v
-                }
-                if (idMap.isEmpty()) { tg.close(); return [] }
-                g.E().hasLabel('requires').project('f','t').by(outV().values('sourceId')).by(inV().values('sourceId')).toList().each { m ->
-                    def fv = idMap[m.f]; def tv = idMap[m.t]
-                    if (fv && tv) fv.addEdge('requires', tv)
-                }
-                def vp = PageRankVertexProgram.build().iterations(iters).create(tg)
-                def cr = tg.compute().program(vp).submit().get()
-                def result = cr.graph().traversal().V().hasLabel('service')
-                    .project('id','name','score').by('sourceId').by('name').by(PageRankVertexProgram.PAGE_RANK).toList()
-                cr.graph().close()
-                tg.close()
-                result
-                """;
-
-        List<Result> results = gremlinClient.submit(script, Map.of("iters", iterations)).all().get();
-        return results.stream()
-                .map(r -> {
-                    @SuppressWarnings("unchecked")
-                    Map<Object, Object> m = (Map<Object, Object>) r.getObject();
-                    long id = ((Number) m.get("id")).longValue();
-                    String name = String.valueOf(m.get("name"));
-                    double pr = ((Number) m.get("score")).doubleValue();
-                    return new PageRankDto(id, name, pr);
-                })
-                .sorted(Comparator.comparingDouble(PageRankDto::pageRank).reversed())
-                .toList();
-    }
 
     public ImportResult batchImport(int vertexCount, int edgeCount) {
         long start = System.currentTimeMillis();

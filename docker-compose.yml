@@ -73,7 +73,7 @@ services:
       start_period: 90s
 
   janusgraph:
-    image: janusgraph/janusgraph:1.2.0
+    image: janusgraph/janusgraph:latest
     container_name: janusgraph
     ports:
       - "8182:8182"

@@ -3,7 +3,11 @@ package ru.universitybooking.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-import ru.universitybooking.dto.*;
+import ru.universitybooking.dto.BetweennessDto;
+import ru.universitybooking.dto.CyclePathDto;
+import ru.universitybooking.dto.ImportResult;
+import ru.universitybooking.dto.GraphSyncResult;
+import ru.universitybooking.dto.ProfileResult;
 import ru.universitybooking.graph.GraphSyncService;
 import ru.universitybooking.graph.GraphTraversalService;
 
@@ -59,11 +63,6 @@ public class GraphController {
         return traversalService.batchImport(vertices, edges);
     }
 
-    @GetMapping("/compute/pagerank")
-    public List<PageRankDto> pageRank(@RequestParam(defaultValue = "10") int iterations)
-            throws ExecutionException, InterruptedException {
-        return traversalService.computePageRank(iterations);
-    }
 
     @DeleteMapping("/perf")
     public Map<String, Long> cleanupPerf() throws ExecutionException, InterruptedException {

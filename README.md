@@ -6,7 +6,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![Firestore](https://img.shields.io/badge/Firestore-FFCA28?logo=firebase&logoColor=black)
 ![ScyllaDB](https://img.shields.io/badge/ScyllaDB-6CD5E9?logo=scylladb&logoColor=black)
-![JanusGraph](https://img.shields.io/badge/JanusGraph-1.2-blue)
+![JanusGraph](https://img.shields.io/badge/JanusGraph-latest-blue)
 ![Gradle](https://img.shields.io/badge/Gradle-02303A?logo=gradle&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 
@@ -430,11 +430,11 @@ Tombstones необходимы при RF>1: узлы, которые не по�
 
 | Параметр                          | Значение                                                            |
 |-----------------------------------|---------------------------------------------------------------------|
-| Графовая СУБД                     | JanusGraph 1.2 (Gremlin / TinkerPop)                               |
+| Графовая СУБД                     | JanusGraph latest (Gremlin / TinkerPop)                             |
 | Сценарий графового расширения     | Зависимости и предварительные условия между услугами (`requires`)   |
 | Обязательный обход                | Поиск циклов ограниченной длины в подграфе `requires`               |
 | Графовый алгоритм                 | Центральность по посредничеству (Betweenness Centrality)            |
-| GraphComputer API                 | PageRank через `PageRankVertexProgram` / `tg.compute()`             |
+| GraphComputer API                 | Betweenness через `shortestPath()` + `.withComputer()` (TinkerGraphComputer) |
 | Синхронизация данных              | Идемпотентный upsert (`fold().coalesce()`) без создания дубликатов  |
 | Backend хранилище                 | ScyllaDB (keyspace `university_graph`, QUORUM consistency)          |
 | Эксперимент с производительностью | Пакетный импорт вершин и рёбер батчами по 100                       |
@@ -447,8 +447,8 @@ JanusGraph добавлен как отдельный графовый слой 
 |--------------------------|------------------------------------------------------------------------------------------------------------|
 | `GraphSchemaInitializer` | Создание schema при старте: 4 vertex label, 4 edge label, property keys, 4 composite index с `indexOnly()` |
 | `GraphSyncService`       | Идемпотентная синхронизация данных из PostgreSQL и Firestore в граф через `fold().coalesce()`              |
-| `GraphTraversalService`  | Gremlin-обходы: поиск циклов, betweenness (ShortestPathVertexProgram), PageRank, profile(), batchImport    |
-| `GraphController`        | 9 REST-эндпоинтов `/graph/*`                                                                               |
+| `GraphTraversalService`  | Gremlin-обходы: поиск циклов, betweenness centrality, profile(), batchImport                               |
+| `GraphController`        | REST-эндпоинты `/graph/*`                                                                                  |
 | `JanusGraphConfig`       | Бины `Cluster` и `Client` (Gremlin Driver)                                                                 |
 | `schema-init.groovy`     | Groovy-скрипт инициализации схемы JanusGraph                                                               |
 
@@ -492,9 +492,7 @@ JanusGraph добавлен как отдельный графовый слой 
 | `DELETE` | `/graph/requires?fromServiceId=&toServiceId=` | Удалить предусловие                                 |
 | `GET`    | `/graph/cycles?maxLength=4`                   | Поиск циклов в `requires`-подграфе длиной ≤ N       |
 | `GET`    | `/graph/betweenness`                          | Центральность по посредничеству                     |
-| `GET`    | `/graph/compute/pagerank?iterations=10`       | PageRank через TinkerPop GraphComputer API          |
 | `GET`    | `/graph/profile`                              | Gremlin `profile().next()` — использование индекса  |
-| `GET`    | `/graph/consistency`                          | Обоснование настроек согласованности                |
 | `POST`   | `/graph/import?vertices=&edges=`              | Пакетный импорт (эксперимент с производительностью) |
 
 ```bash
@@ -506,9 +504,8 @@ curl -X POST "localhost:8080/graph/requires?fromServiceId=1&toServiceId=2"
 curl -X POST "localhost:8080/graph/requires?fromServiceId=2&toServiceId=1"
 curl "localhost:8080/graph/cycles?maxLength=2"
 
-# Алгоритмы
+# Центральность по посредничеству
 curl "localhost:8080/graph/betweenness"
-curl "localhost:8080/graph/compute/pagerank?iterations=10"
 
 # Пакетный импорт
 curl -X POST "localhost:8080/graph/import?vertices=1000&edges=500"
@@ -527,13 +524,11 @@ curl -X POST "localhost:8080/graph/import?vertices=1000&edges=500"
 ").property('syncedAt',ts).iterate()"
 ```
 
-## Алгоритмы через TinkerPop GraphComputer
+## Алгоритм через TinkerPop GraphComputer
 
-**Betweenness Centrality** — сервер-сайд Gremlin-скрипт строит TinkerGraph-копию `requires`-подграфа, запускает `ShortestPathVertexProgram` через `tg.compute()`, затем вычисляет betweenness: каждый промежуточный узел кратчайшего пути получает +1 к счёту.
+**Betweenness Centrality** — сервер-сайд Gremlin-скрипт строит TinkerGraph-копию `requires`-подграфа из JanusGraph, затем запускает OLAP-шаг `shortestPath()` через `.withComputer()` (TinkerGraphComputer). Из полученных кратчайших путей вычисляется betweenness: каждый промежуточный узел пути получает +1 к счётчику.
 
-**PageRank** — тот же подход с `PageRankVertexProgram.build().iterations(N).create(tg)` и `tg.compute().program(vp).submit().get()`.
-
-Оба алгоритма используют `TinkerGraphComputer` — встроенную реализацию `GraphComputer` из TinkerPop (не требует Hadoop).
+`ShortestPathVertexProgram` был удалён в TinkerPop 3.6 — его заменяет шаг `shortestPath()`, который использует тот же GraphComputer API внутри. TinkerGraphComputer — встроенная реализация `GraphComputer` из TinkerPop, не требует Hadoop.
 
 ## Согласованность ScyllaDB
 
@@ -554,8 +549,6 @@ JanusGraph хранит граф в keyspace `university_graph` кластера
 | 1 000  | 500   | ~7 200     | ~139     | ~69     |
 | 2 000  | 1 000 | ~14 800    | ~135     | ~68     |
 | 5 000  | 2 000 | ~38 500    | ~130     | ~52     |
-
-Подробное описание всех требований и защитный сценарий: [README_LAB4.md](README_LAB4.md)
 
 
 # Быстрый старт
