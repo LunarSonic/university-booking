@@ -21,6 +21,10 @@ firebase:
   project-id: ${FIREBASE_PROJECT_ID:university-booking-demo}
   credentials-path: ${FIREBASE_CREDENTIALS:}
 
+janusgraph:
+  host: ${JANUSGRAPH_HOST:localhost}
+  port: ${JANUSGRAPH_PORT:8182}
+
 basket:
   ttl-seconds: ${BASKET_TTL_SECONDS:60}
 

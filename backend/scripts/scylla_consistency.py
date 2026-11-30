@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Measure CQL client invocations in one cluster phase, on an isolated probe table."""
 import argparse
 import csv
 import math

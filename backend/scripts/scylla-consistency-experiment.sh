@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
-# =============================================================================
-# Эксперимент с уровнями согласованности ScyllaDB
-# Сравнивает: запись ONE / чтение QUORUM  vs  запись QUORUM / чтение QUORUM
-# в трёх состояниях кластера:
-#   1) все 3 узла работают (baseline)
-#   2) scylla3 остановлен (2 из 3 узлов)
-#   3) scylla3 возвращён
-# =============================================================================
 set -euo pipefail
 
 APP_URL="${APP_URL:-http://localhost:8080}"
 CQLSH="docker exec scylla1 cqlsh"
 RESULTS_DIR="./results/consistency"
 mkdir -p "$RESULTS_DIR"
-
-# ── Вспомогательные функции ──────────────────────────────────────────────────
 
 check_cluster() {
     echo "=== nodetool status ==="
@@ -45,8 +35,6 @@ test_scylla_insert() {
     echo "${phase},cql_write_${cl},$ok,$fail,$avg" >> "$RESULTS_DIR/results.csv"
 }
 
-# Создаёт заявку через API и немедленно читает её событие из ScyllaDB
-# $1 — метка фазы (baseline / degraded / recovered)
 write_and_read() {
     local phase="$1"
     local ok=0 fail=0 total_write_ms=0 total_read_ms=0

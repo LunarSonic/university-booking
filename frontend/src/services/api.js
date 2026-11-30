@@ -171,6 +171,30 @@ export async function fetchEventsByBooking({ bookingId, from, to, limit = 20, cu
   return await response.json();
 }
 
+export async function graphSync() {
+  const response = await fetch(`${API_BASE}/graph/sync`, { method: 'POST' });
+  if (!response.ok) throw new Error('Не удалось синхронизировать граф');
+  return await response.json();
+}
+
+export async function graphPageRank(iterations = 10) {
+  const response = await fetch(`${API_BASE}/graph/compute/pagerank?iterations=${iterations}`);
+  if (!response.ok) throw new Error('Не удалось получить PageRank');
+  return await response.json();
+}
+
+export async function graphBetweenness() {
+  const response = await fetch(`${API_BASE}/graph/betweenness`);
+  if (!response.ok) throw new Error('Не удалось получить betweenness');
+  return await response.json();
+}
+
+export async function graphCycles(maxLength = 4) {
+  const response = await fetch(`${API_BASE}/graph/cycles?maxLength=${maxLength}`);
+  if (!response.ok) throw new Error('Не удалось найти циклы');
+  return await response.json();
+}
+
 export async function createDirectBooking(data) {
   const response = await fetch(`${API_BASE}/bookings`, {
     method: 'POST',

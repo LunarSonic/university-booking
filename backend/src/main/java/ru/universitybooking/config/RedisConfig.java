@@ -1,6 +1,7 @@
 package ru.universitybooking.config;
 
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
@@ -20,8 +21,7 @@ import java.time.Duration;
 public class RedisConfig {
 
     @Bean
-    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory,
-            @org.springframework.beans.factory.annotation.Value("${catalog.cache-ttl-seconds:60}") long ttl) {
+    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, @Value("${catalog.cache-ttl-seconds:60}") long ttl) {
         RedisCacheConfiguration redisCacheConfiguration = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofSeconds(ttl))
                 .disableCachingNullValues()

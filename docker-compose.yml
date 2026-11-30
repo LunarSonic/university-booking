@@ -72,6 +72,58 @@ services:
       retries: 20
       start_period: 90s
 
+  janusgraph-init:
+    image: scylladb/scylla:6.2
+    depends_on:
+      scylla1:
+        condition: service_healthy
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        echo 'Clearing stale JanusGraph locks...';
+        cqlsh scylla1 9042 -e "
+          DELETE FROM university_graph.system_properties
+          WHERE key=0x636f6e66696775726174696f6e
+          AND column1 >= 0x73797374656d2d726567697374726174696f6e2e
+          AND column1  < 0x73797374656d2d726567697374726174696f6e2f;
+        " 2>/dev/null; echo 'Done.'; exit 0
+    restart: "no"
+
+  janusgraph:
+    image: janusgraph/janusgraph:1.2.0
+    container_name: janusgraph
+    ports:
+      - "8182:8182"
+    environment:
+      JANUS_PROPS_TEMPLATE: cql
+      janusgraph.storage.hostname: scylla1
+      janusgraph.storage.port: 9042
+      janusgraph.storage.cql.keyspace: university_graph
+      janusgraph.storage.cql.local-datacenter: datacenter1
+      janusgraph.storage.cql.replication-strategy-class: NetworkTopologyStrategy
+      janusgraph.storage.cql.replication-strategy-options: datacenter1,3
+      janusgraph.storage.cql.read-consistency-level: QUORUM
+      janusgraph.storage.cql.write-consistency-level: QUORUM
+      janusgraph.graph.unique-instance-id-suffix: "1"
+      JAVA_OPTIONS: "-Xms256m -Xmx512m"
+    mem_limit: 700m
+    restart: on-failure
+    depends_on:
+      janusgraph-init:
+        condition: service_completed_successfully
+      scylla1:
+        condition: service_healthy
+      scylla2:
+        condition: service_healthy
+      scylla3:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q '1FF6' /proc/net/tcp6 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+
   firestore-emulator:
     image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
     command: gcloud emulators firestore start --host-port=0.0.0.0:8080
@@ -100,6 +152,8 @@ services:
         condition: service_healthy
       scylla3:
         condition: service_healthy
+      janusgraph:
+        condition: service_started
     environment:
       SPRING_DATA_REDIS_HOST: redis
       SCYLLA_CONTACT_POINTS: ${SCYLLA_CONTACT_POINTS}
@@ -111,6 +165,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-university-booking-demo}
       FIRESTORE_EMULATOR_HOST: firestore-emulator:8080
+      JANUSGRAPH_HOST: janusgraph
+      JANUSGRAPH_PORT: 8182
 
   frontend:
     build: ./frontend

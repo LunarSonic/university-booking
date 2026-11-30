@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""HTTP load experiment for university-booking; Python 3.9+, no extra packages."""
 import argparse
 import concurrent.futures
 import csv

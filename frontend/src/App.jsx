@@ -6,6 +6,7 @@ import { BookingsAdmin } from './components/BookingsAdmin';
 import { BookingModal } from './components/BookingModal';
 import { Toast } from './components/Toast';
 import { EventsJournal } from './components/EventsJournal';
+import { GraphPanel } from './components/GraphPanel';
 import {
   fetchServices,
   fetchBasket,
@@ -300,6 +301,15 @@ export default function App() {
                 Журнал событий
               </button>
             )}
+
+            {currentUser.role === 'admin' && (
+              <button
+                className={`tab-btn ${activeTab === 'graph' ? 'active' : ''}`}
+                onClick={() => setActiveTab('graph')}
+              >
+                Граф
+              </button>
+            )}
           </div>
         </div>
 
@@ -351,6 +361,10 @@ export default function App() {
 
         {activeTab === 'events' && currentUser.role === 'admin' && (
           <EventsJournal />
+        )}
+
+        {activeTab === 'graph' && currentUser.role === 'admin' && (
+          <GraphPanel />
         )}
       </main>
 

@@ -24,6 +24,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-cache'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.janusgraph:janusgraph-driver:1.2.0'
     implementation("com.google.firebase:firebase-admin:9.11.0")
     implementation 'com.datastax.oss:java-driver-core:4.17.0'
     runtimeOnly 'org.postgresql:postgresql'
