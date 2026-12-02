@@ -6,6 +6,7 @@ echo "----------------------------------------------------"
 
 for size in "500,250" "1000,500" "2000,1000" "5000,2000"; do
     V="${size%,*}"; E="${size#*,}"
+    curl -s -X DELETE "$BASE_URL/graph/perf" > /dev/null
     R=$(curl -s -X POST "$BASE_URL/graph/import?vertices=$V&edges=$E")
     MS=$(echo "$R"  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['elapsedMs'])")
     VS=$(echo "$R"  | python3 -c "import sys,json; d=json.load(sys.stdin); print(round(d['verticesPerSecond'],1))")

@@ -58,6 +58,8 @@ public class GraphTraversalService {
         String script = """
                 import org.apache.tinkerpop.gremlin.tinkergraph.structure.TinkerGraph
                 import org.apache.tinkerpop.gremlin.structure.T
+                import org.apache.tinkerpop.gremlin.process.computer.traversal.step.map.ShortestPath
+                import org.apache.tinkerpop.gremlin.structure.Direction
                 def tg = TinkerGraph.open()
                 def idMap    = [:]
                 def nameMap  = [:]
@@ -77,7 +79,7 @@ public class GraphTraversalService {
                     }
                 def bc = [:]
                 idMap.keySet().each { id -> bc[id] = 0.0 }
-                tg.traversal().withComputer().V().shortestPath().toList().each { path ->
+                tg.traversal().withComputer().V().shortestPath().with(ShortestPath.edges, Direction.OUT).toList().each { path ->
                     def objs = path.objects()
                     for (int i = 1; i < objs.size() - 1; i++) {
                         def sid = vidToSid[objs[i].id()]
